@@ -1,0 +1,110 @@
+# ==============================================================================
+# Configuration File: Plant Disease Classification using MobileViT-XXS and KD
+# ==============================================================================
+
+project:
+  name: "Plant-Disease-MobileViT-KD"
+  version: "1.0.0"
+  description: "Lightweight Plant Disease Classification using MobileViT-XXS and Knowledge Distillation from ResNet50"
+
+# ------------------------------------------------------------------------------
+# System & Reproducibility Settings
+# ------------------------------------------------------------------------------
+system:
+  seed: 42
+  num_workers: 2               # Recommended: 2-4 on Colab, 0-2 on Windows CPU
+  pin_memory: true             # Accelerates host-to-device memory transfer with CUDA
+  deterministic: true          # Ensures reproducible cuDNN backend behavior
+
+# ------------------------------------------------------------------------------
+# Dataset Pipeline Settings
+# ------------------------------------------------------------------------------
+dataset:
+  name: "PlantVillage"
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  class_mapping_path: "config/class_to_idx.json"
+  
+  # Image parameters (MobileViT standard input resolution is 224x224 or 256x256)
+  image_size: 224
+  channels: 3
+  
+  # Standard ImageNet normalization parameters
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+  
+  # Stratified split ratios: 70% Train, 15% Validation, 15% Test
+  split_ratios:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+
+  # Augmentation configurations for training
+  augmentation:
+    horizontal_flip_prob: 0.5
+    rotation_degrees: 15
+    color_jitter:
+      brightness: 0.15
+      contrast: 0.15
+      saturation: 0.15
+      hue: 0.05
+    random_crop_scale: [0.85, 1.0]
+
+# ------------------------------------------------------------------------------
+# Model Architectures
+# ------------------------------------------------------------------------------
+models:
+  num_classes: 38              # Standard PlantVillage class count (updated dynamically if needed)
+
+  baseline:
+    architecture: "mobilenetv3_small_100"
+    pretrained: true
+    dropout: 0.2
+    
+  teacher:
+    architecture: "resnet50"
+    pretrained: true
+    dropout: 0.3
+    
+  student:
+    architecture: "mobilevit_xxs"
+    pretrained: true
+    dropout: 0.1
+
+# ------------------------------------------------------------------------------
+# Knowledge Distillation Hyperparameters
+# Loss = alpha * L_hard + (1 - alpha) * (temperature^2) * L_soft
+# ------------------------------------------------------------------------------
+distillation:
+  temperature: 4.0             # Softens probability distribution (T > 1)
+  alpha: 0.5                   # Balance between ground-truth CE and KD loss
+  loss_type: "kl_div"          # Kullback-Leibler Divergence on temperature-scaled softmax
+
+# ------------------------------------------------------------------------------
+# Training & Optimization Settings
+# ------------------------------------------------------------------------------
+training:
+  batch_size: 32
+  num_epochs: 25
+  learning_rate: 0.0003        # Initial LR for AdamW
+  weight_decay: 0.01           # L2 Regularization weight
+  min_lr: 0.000001
+  warmup_epochs: 3
+  optimizer: "adamw"           # Options: "adamw", "sgd"
+  scheduler: "cosine"          # Cosine annealing with warmup
+  mixed_precision: true        # Automatic Mixed Precision (torch.cuda.amp.autocast)
+  grad_clip_norm: 1.0          # Gradient clipping norm for transformer stability
+
+  # Checkpoint & Artifact Saving
+  checkpoint_dir: "models/checkpoints"
+  save_best_only: true
+  save_frequency_epochs: 5
+  resume_checkpoint: null      # Path to .pth checkpoint if resuming interrupted run
+
+# ------------------------------------------------------------------------------
+# Google Colab & Cloud Persistent Storage
+# ------------------------------------------------------------------------------
+colab:
+  mount_drive: true
+  drive_mount_point: "/content/drive"
+  drive_save_dir: "/content/drive/MyDrive/PlantVillage_MobileViT_KD"
